@@ -1,0 +1,30 @@
+    FROM node:22-alpine3.22 AS builder
+
+    LABEL maintainer="Bryan Gonzales"
+
+    WORKDIR /app
+
+    # Install pnpm globally
+    RUN npm install -g pnpm
+
+    # Install deps
+    COPY package.json pnpm-lock.yaml ./
+    RUN pnpm install --frozen-lockfile
+
+    # Copy source and build
+    COPY . .
+    RUN pnpm build
+
+
+    # ---------- PRODUCTION IMAGE ----------
+    FROM node:22-alpine3.22 AS production
+
+    WORKDIR /app
+
+    # Copy built output only
+    COPY --from=builder /app/dist ./dist
+    COPY package.json pnpm-lock.yaml ./
+
+    RUN npm install -g pnpm && pnpm install --prod --frozen-lockfile
+
+    CMD ["node", "dist/index.js"]

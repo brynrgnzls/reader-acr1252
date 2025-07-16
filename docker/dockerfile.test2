@@ -1,0 +1,22 @@
+FROM node:20-bullseye
+
+WORKDIR /app
+
+# Install build tools & pcsclite
+RUN apt-get update && \
+    apt-get install -y  pcscd libpcsclite1 libpcsclite-dev
+
+# Install PNPM
+RUN npm install -g pnpm
+
+# Copy package files
+COPY package.json pnpm-lock.yaml ./
+
+# Install Node modules
+RUN pnpm install --unsafe-perm
+
+# Copy app code
+COPY . .
+
+# Default: just sleep forever so you can exec later
+CMD ["tail", "-f", "/dev/null"]

@@ -1,0 +1,31 @@
+FROM node:20-bullseye
+
+WORKDIR /app
+
+# Install system packages for smartcard + native builds
+RUN apt-get update && \
+    apt-get install -y \
+    pcscd \
+    libpcsclite1 \
+    libpcsclite-dev
+
+# Install PNPM globally
+RUN npm install -g pnpm
+
+# Copy package manifests first (to leverage Docker layer cache)
+COPY package.json pnpm-lock.yaml ./
+
+# OPTION 1: If you approved builds locally, just run install
+# RUN pnpm install --frozen-lockfile --unsafe-perm --scripts-prepend-node-path
+
+# OPTION 2: If you did NOT commit approval,
+# you can force allow all builds with this line instead:
+RUN pnpm install --frozen-lockfile --unsafe-perm --scripts-prepend-node-path --config.ignore-build-policy=true
+# 
+# Copy the rest of your app code
+COPY . .
+
+# Make entrypoint executable
+RUN chmod +x ./docker/entrypoint3.sh
+
+ENTRYPOINT ["docker/entrypoint3.sh"]
