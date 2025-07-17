@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
 
-# Stop on first error
 set -e
 
 echo "🚀 Starting build & launcher setup..."
 
 ##########################
-# 1️⃣ Ensure NVM exists (Linux/macOS only)
+# 1️⃣ Ensure NVM
 ##########################
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 
 if ! command -v nvm >/dev/null 2>&1; then
-    echo "❌ nvm not found"
     echo "🔧 Installing nvm..."
     curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-
-    export NVM_DIR="$HOME/.nvm"
+    source "$HOME/.bashrc"
     [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-
     echo "✔️ nvm installed"
 else
     echo "♻️  nvm already exists"
@@ -27,7 +23,7 @@ fi
 ##########################
 # 2️⃣ Ensure Node v22
 ##########################
-if ! nvm ls 22 >/dev/null 2>&1; then
+if ! nvm ls 22 | grep -q "v22"; then
     echo "⬇️  Installing Node.js v22..."
     nvm install 22
 else
@@ -40,38 +36,59 @@ nvm use 22
 # 3️⃣ Ensure pnpm
 ##########################
 if ! command -v pnpm >/dev/null 2>&1; then
-    echo "❌ pnpm not found"
     echo "📦 Installing pnpm..."
     npm install -g pnpm
-    echo "✔️ pnpm installed"
 else
-    echo "♻️  pnpm already exists"
+    echo "♻️  pnpm already installed"
 fi
 
 ##########################
-# 4️⃣ Install & Build
+# 4️⃣ Install Embedded Python (No UI)
 ##########################
-echo "🏗️  Installing dependencies..."
-pnpm install
-pnpm rebuild
+echo "🐍 Setting up embedded Python..."
 
-echo "🏗️  Building project..."
+PYTHON_DIR="$PWD/python-embed"
+PYTHON_ZIP="python-3.11.9-embed-amd64.zip"
+PYTHON_URL="https://www.python.org/ftp/python/3.11.9/$PYTHON_ZIP"
+
+if [ ! -d "$PYTHON_DIR" ]; then
+    echo "⬇️  Downloading embedded Python..."
+    curl -LO "$PYTHON_URL"
+
+    echo "📂 Extracting..."
+    mkdir -p "$PYTHON_DIR"
+    unzip -q "$PYTHON_ZIP" -d "$PYTHON_DIR"
+    rm -f "$PYTHON_ZIP"
+
+    echo "⚙️  Configuring python._pth..."
+    echo -e "python311.zip\n.\nimport site" > "$PYTHON_DIR/python311._pth"
+
+    echo "🧪 Checking embedded Python..."
+    "$PYTHON_DIR/python.exe" --version
+fi
+
+##########################
+# 5️⃣ Install & Build
+##########################
+echo "📦 Installing dependencies..."
+PYTHON="$PYTHON_DIR/python.exe" pnpm install
+PYTHON="$PYTHON_DIR/python.exe" pnpm rebuild
+
+echo "🔨 Building project..."
 pnpm build
 
 ##########################
-# 5️⃣ Create Windows .bat launcher ON DESKTOP pointing to project
+# 6️⃣ Create Windows .bat launcher
 ##########################
+echo "🖊️  Creating Windows .bat launcher on Desktop..."
 
-echo "🖊️  Creating Windows .bat launcher on Desktop"
-
-# Convert current project path to Windows-style path
 PROJECT_DIR_UNIX=$(pwd)
 PROJECT_DIR_WIN=$(echo "$PROJECT_DIR_UNIX" | sed 's|/c/|C:\\|' | sed 's|/|\\|g')
 
-# Windows Desktop location
-WIN_USERPROFILE="$USERPROFILE"
-WIN_DESKTOP="$WIN_USERPROFILE\\Desktop"
-WIN_LAUNCHER="$WIN_DESKTOP\\run_reader.bat"
+# Use USERPROFILE or fallback to HOME
+WIN_USERPROFILE="${USERPROFILE:-$HOME}"
+WIN_DESKTOP="${WIN_USERPROFILE}\\Desktop"
+WIN_LAUNCHER="${WIN_DESKTOP}\\run_reader.bat"
 
 cat >"$WIN_LAUNCHER" <<EOF
 @echo off
@@ -79,18 +96,11 @@ REM --------------------------------------------
 REM Windows launcher for reader-acr1252
 REM --------------------------------------------
 
-REM If using nvm-windows:
-REM call %USERPROFILE%\\.nvm\\nvm.exe use 22
-
-REM Change to the real project folder
 cd /d "$PROJECT_DIR_WIN"
-
 echo Running reader...
 node dist\\index.js
-
 pause
 EOF
 
-echo "✅ Windows .bat launcher created at: $WIN_LAUNCHER"
-
-echo "🎉 All done! 🚀 Double-click 'run_reader.bat' on your Desktop to run it."
+echo "✅ Launcher created at: $WIN_LAUNCHER"
+echo "🎉 Done! Double-click 'run_reader.bat' on your Desktop to run it."

@@ -3,16 +3,16 @@ import { getSystemState } from "./systemState.js";
 import { initDeviceEmitter } from "@/emitter/deviceEmitter.js";
 import "dotenv/config";
 
-const gatewayHost = process.env.GATEWAY_HOST;
-const gatewayPort = process.env.GATEWAY_PORT;
 
-if (!gatewayHost) throw new Error("GATEWAY_HOST env var missing");
-if (!gatewayPort) throw new Error("GATEWAY_PORT env var missing");
+const gatewayUrl = process.env.GATEWAY_URL;
+
+
+if (!gatewayUrl) throw new Error("GATEWAY_URL environment variable is not set.");
 
 export default function initSocketClient(): Socket {
   // ✅ Now this runs *after* initSystemState
 
-  const deviceSocket = io(`ws://127.77.0.254:2000/device`, {
+  const deviceSocket = io(`${gatewayUrl}/device`, {
     reconnection: true,
     reconnectionDelay: 1250,
     auth: {
@@ -24,7 +24,7 @@ export default function initSocketClient(): Socket {
   initDeviceEmitter(deviceSocket);
 
   deviceSocket.on("connect", () => {
-    console.log(`🔌 Connected to ws://${gatewayHost}:${gatewayPort}/device`);
+    console.log(`🔌 Connected to ${gatewayUrl}/device`);
   });
 
   deviceSocket.on("ping-all", (systemSerialNumber) => {
