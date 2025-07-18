@@ -18,6 +18,7 @@ export default function initSocketClient(): Socket {
     auth: {
       type: getSystemState().type,
       sn: getSystemState().sn,
+      model: "ACR122",
     },
   });
 
