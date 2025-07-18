@@ -18,7 +18,7 @@ export default function initSocketClient(): Socket {
     auth: {
       type: getSystemState().type,
       sn: getSystemState().sn,
-      model: "ACR122",
+      model: "ACR1252",
     },
   });
 
@@ -31,6 +31,7 @@ export default function initSocketClient(): Socket {
   deviceSocket.on("ping-all", (systemSerialNumber) => {
     deviceSocket.emit("pong", {
       to: systemSerialNumber,
+      model: "ACR1252",
       ...getSystemState(),
     });
   });
@@ -40,6 +41,7 @@ export default function initSocketClient(): Socket {
       status: "active",
       to: sysem_sn,
       ...getSystemState(),
+      model: "ACR1252",
     });
   });
 
