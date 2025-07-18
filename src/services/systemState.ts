@@ -15,7 +15,7 @@ export interface SystemInfo {
 }
 
 const systemInfo: SystemInfo = {
-  type: "nfc",
+  type: "NFC",
   sn: null,
   wMacAddress: null,
   ethMacAddress: null,
