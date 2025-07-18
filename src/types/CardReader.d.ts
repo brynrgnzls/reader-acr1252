@@ -10,7 +10,8 @@ export interface SmartCardData {
 }
 
 type NdefRecordInput = {
-  mediaType: "application/json" | "U" | "T" | "mime"; // now supports plain Text or generic MIME
+  type: "application/json" | "U" | "T" | "mime"; // now supports plain Text or generic MIME
+  tnf: number,
   payload: string | Record<string, unknown>;
 };
 
@@ -20,7 +21,7 @@ interface CardRead {
   ndef: NdefRecordInput[];
 }
 
-interface CardWrite {}
+interface CardWrite { }
 
 export type CardReaderStatus =
   | "connected"
