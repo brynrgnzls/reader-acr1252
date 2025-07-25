@@ -11,17 +11,16 @@ export interface SmartCardData {
 
 type NdefRecordInput = {
   type: "application/json" | "U" | "T" | "mime"; // now supports plain Text or generic MIME
-  tnf: number,
+  tnf: number;
   payload: string | Record<string, unknown>;
 };
 
 interface CardRead {
   uid: string;
-
   ndef: NdefRecordInput[];
 }
 
-interface CardWrite { }
+interface CardWrite {}
 
 export type CardReaderStatus =
   | "connected"
