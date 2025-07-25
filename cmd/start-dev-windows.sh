@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-
 set -e
 
 echo "🚀 Starting build & launcher setup..."
@@ -8,29 +7,34 @@ echo "🚀 Starting build & launcher setup..."
 # 1️⃣ Ensure NVM
 ##########################
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+  \. "$NVM_DIR/nvm.sh"
+else
+  echo "🔧 Installing nvm..."
+  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+  echo "✔️ nvm installed"
+fi
 
 if ! command -v nvm >/dev/null 2>&1; then
-    echo "🔧 Installing nvm..."
-    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-    source "$HOME/.bashrc"
-    [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-    echo "✔️ nvm installed"
-else
-    echo "♻️  nvm already exists"
+  echo "❌ nvm failed to install or load"
+  exit 1
 fi
+
+echo "♻️  nvm is ready"
 
 ##########################
 # 2️⃣ Ensure Node v22
 ##########################
-if ! nvm ls 22 | grep -q "v22"; then
-    echo "⬇️  Installing Node.js v22..."
-    nvm install 22
+if ! nvm ls | grep -q "v22."; then
+  echo "⬇️  Installing Node.js v22..."
+  nvm install 22
 else
-    echo "♻️  Node.js v22 already installed"
+  echo "♻️  Node.js v22 already installed"
 fi
 
 nvm use 22
+NODE_PATH_WIN="$(nvm which 22 | sed 's|/c/|C:/|' | sed 's|/|\\|g')"
 
 ##########################
 # 3️⃣ Ensure pnpm
@@ -84,6 +88,7 @@ echo "🖊️  Creating Windows .bat launcher on Desktop..."
 
 PROJECT_DIR_UNIX=$(pwd)
 PROJECT_DIR_WIN=$(echo "$PROJECT_DIR_UNIX" | sed 's|/c/|C:\\|' | sed 's|/|\\|g')
+NODE_EXE_PATH=$(nvm which 22 | sed 's|/c/|C:/|' | sed 's|/|\\|g')
 
 # Use USERPROFILE or fallback to HOME
 WIN_USERPROFILE="${USERPROFILE:-$HOME}"
@@ -98,7 +103,7 @@ REM --------------------------------------------
 
 cd /d "$PROJECT_DIR_WIN"
 echo Running reader...
-node dist\\index.js
+"$NODE_EXE_PATH" dist\\index.js
 pause
 EOF
 
