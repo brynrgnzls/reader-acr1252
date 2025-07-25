@@ -17,32 +17,45 @@ import selectNdefFile from "./selectNdefFile.js";
  * console.log("Connected using protocol:", protocol);
  */
 export default function connectToCard(reader: Reader): Promise<Protocol> {
-  return new Promise((resolve, reject) => {
-    reader.connect(
-      { share_mode: reader.SCARD_SHARE_EXCLUSIVE },
-      async (err, protocol) => {
-        if (err) {
-          if (
-            err.message.includes("SCARD_W_REMOVED_CARD") ||
-            err.message.includes("SCARD_E_PROTO_MISMATCH")
-          ) {
-            console.warn("Transient connection issue:", err.message);
-            return reject("Please reinsert the card and try again.");
-          }
-          return reject(`Card connection error: ${err.message}`);
-        }
+  const maxRetries = 2;
 
-        if (typeof protocol !== "number") {
-          return reject("Invalid protocol returned");
+  return new Promise((resolve, reject) => {
+    let attempt = 0;
+
+    const tryConnect = () => {
+      reader.connect(
+        { share_mode: reader.SCARD_SHARE_EXCLUSIVE },
+        async (err, protocol) => {
+          if (
+            err &&
+            err.message.includes("0x8010000b") &&
+            attempt < maxRetries
+          ) {
+            attempt++;
+            console.warn("⏳ Card busy — retrying connect in 200ms...");
+            return setTimeout(tryConnect, 100);
+          }
+
+          if (err) {
+            return reject(`Card connection error: ${err.message}`);
+          }
+
+          if (typeof protocol !== "number") {
+            return reject("Invalid protocol returned");
+          }
+
+          try {
+            await selectNdefApplication(reader, protocol);
+            await selectNdefFile(reader, protocol, Buffer.from([0xe1, 0x04]));
+          } catch (error) {
+            return reject(error);
+          }
+
+          resolve(protocol);
         }
-        try {
-          await selectNdefApplication(reader, protocol);
-          await selectNdefFile(reader, protocol, Buffer.from([0xe1, 0x04]));
-        } catch (error) {
-          return reject(error);
-        }
-        resolve(protocol);
-      }
-    );
+      );
+    };
+
+    tryConnect();
   });
 }
