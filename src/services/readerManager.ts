@@ -95,6 +95,7 @@ function initializePcsc(): void {
           } catch (error) {
             const err = error as Error;
             if (
+              err.message != null &&
               err.message.includes(
                 "A communications error with the smart card has been detected. Retry the operation."
               )
