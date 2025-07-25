@@ -12,15 +12,11 @@ import { Reader } from "pcsclite";
  * @example
  * await safeDisconnect(reader);
  */
-export default function safeDisconnect(reader: Reader): Promise<void> {
-  return new Promise<void>((resolve) => {
-    reader.disconnect(reader.SCARD_UNPOWER_CARD, (err) => {
-      if (err) {
-        if (err.message.includes("SCARD_W_RESET_CARD")) {
-          console.warn("Card was reset, skipping disconnect.");
-          return resolve();
-        }
-        console.error("Error disconnecting card:", err);
+export default async function safeDisconnect(reader: Reader): Promise<void> {
+  return new Promise((resolve) => {
+    reader.disconnect(reader.SCARD_LEAVE_CARD, (err) => {
+      if (err && !err.message.includes("SCARD_W_REMOVED_CARD")) {
+        console.warn("🧹 Disconnect warning:", err.message);
       }
       resolve();
     });
