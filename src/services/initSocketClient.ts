@@ -3,11 +3,10 @@ import { getSystemState } from "./systemState.js";
 import { initDeviceEmitter } from "@/emitter/deviceEmitter.js";
 import "dotenv/config";
 
-
 const gatewayUrl = process.env.GATEWAY_URL;
 
-
-if (!gatewayUrl) throw new Error("GATEWAY_URL environment variable is not set.");
+if (!gatewayUrl)
+  throw new Error("GATEWAY_URL environment variable is not set.");
 
 export default function initSocketClient(): Socket {
   // ✅ Now this runs *after* initSystemState
@@ -29,7 +28,7 @@ export default function initSocketClient(): Socket {
   });
 
   deviceSocket.on("ping-all", (systemSerialNumber) => {
-    deviceSocket.emit("pong", {
+    deviceSocket.emit("pong-all", {
       to: systemSerialNumber,
       model: "ACR1252",
       ...getSystemState(),
