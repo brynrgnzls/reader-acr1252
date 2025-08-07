@@ -9,11 +9,10 @@ if (!gatewayUrl)
   throw new Error("GATEWAY_URL environment variable is not set.");
 
 export default function initSocketClient(): Socket {
-  // ✅ Now this runs *after* initSystemState
-
   const deviceSocket = io(`${gatewayUrl}/device`, {
     reconnection: true,
     reconnectionDelay: 1250,
+    rejectUnauthorized: false,
     auth: {
       type: getSystemState().type,
       sn: getSystemState().sn,
@@ -62,7 +61,6 @@ export default function initSocketClient(): Socket {
     });
   });
 
-  console.log("✅ Socket client initialized");
 
   return deviceSocket;
 }
