@@ -20,7 +20,6 @@ interface CardRead {
   ndef: NdefRecordInput[];
 }
 
-interface CardWrite {}
 
 export type CardReaderStatus =
   | "connected"
