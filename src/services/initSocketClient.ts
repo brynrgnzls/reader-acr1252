@@ -61,6 +61,19 @@ export default function initSocketClient(): Socket {
     });
   });
 
+  // ============== TEST AREA =============== //
+  deviceSocket.on(
+    `network:add-${getSystemState().sn}`,
+    (payload: { ssid: string; password: string }) => {}
+  );
+
+  deviceSocket.on(`network:remove-${getSystemState().sn}`, () => {});
+  deviceSocket.on(`network:list-${getSystemState().sn}`, () => {});
+
+  deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => {});
+  deviceSocket.on(`reciever:remove-${getSystemState().sn}`, () => {});
+  deviceSocket.on(`recever:list-${getSystemState().sn}`, () => {});
+  // ========================================= //
 
   return deviceSocket;
 }
