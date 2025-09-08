@@ -2,6 +2,7 @@ import io, { Socket } from "socket.io-client";
 import { getSystemState } from "./systemState.js";
 import { initDeviceEmitter } from "@/emitter/deviceEmitter.js";
 import "dotenv/config";
+import networkUtil from "@/utils/networkUtil.js";
 
 const gatewayUrl = process.env.GATEWAY_URL;
 
@@ -64,11 +65,25 @@ export default function initSocketClient(): Socket {
   // ============== TEST AREA =============== //
   deviceSocket.on(
     `network:add-${getSystemState().sn}`,
-    (payload: { ssid: string; password: string }) => {}
+    (payload: { ssid: string; password: string }, responseToGateway) => {
+      networkUtil.addWifi(payload.ssid, payload.password)
+      .then(responseToGateway)
+      .catch(responseToGateway)
+
+    }
   );
 
-  deviceSocket.on(`network:remove-${getSystemState().sn}`, () => {});
-  deviceSocket.on(`network:list-${getSystemState().sn}`, () => {});
+  deviceSocket.on(`network:remove-${getSystemState().sn}`, (payload: {ssid: string}, responseToGateway) => {
+    networkUtil.removeWifi(payload.ssid)
+    .then(responseToGateway)
+    .catch(responseToGateway)
+  });
+  
+  deviceSocket.on(`network:list-${getSystemState().sn}`, (responseToGateway) => {
+    networkUtil.listWifi()
+    .then(responseToGateway)
+    .catch(responseToGateway)
+  });
 
   deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => {});
   deviceSocket.on(`reciever:remove-${getSystemState().sn}`, () => {});
