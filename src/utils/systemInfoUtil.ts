@@ -43,10 +43,11 @@ export function getSerialNumber(): Promise<string | null> {
     let cmd: string | null = null;
 
     if (platform === "linux") {
-      cmd = "cat /proc/cpuinfo | grep Serial | awk '{print $3}'";
+      // Extract only the serial number field
+      cmd = "sudo dmidecode -t system | grep Serial | awk '{print $3}'";
     } else if (platform === "darwin") {
       cmd =
-        "system_profiler SPHardwareDataType | grep 'Serial Number' | awk '{print $4}'";
+        "system_profiler SPHardwareDataType | awk '/Serial Number/ {print $4}'";
     } else if (platform === "win32") {
       cmd = "wmic bios get serialnumber";
     }
@@ -62,21 +63,28 @@ export function getSerialNumber(): Promise<string | null> {
         return;
       }
 
-      const output = stdout.trim();
+      let output = stdout.trim();
+
+      if (!output) {
+        resolve(null);
+        return;
+      }
 
       if (platform === "win32") {
-        // Windows output: header + value, so split by newline
+        // Windows: header + value
         const lines = output
           .split(/\r?\n/)
           .map((line) => line.trim())
           .filter(Boolean);
         resolve(lines[1] || null);
       } else {
+        // macOS and Linux: already just the SN
         resolve(output);
       }
     });
   });
 }
+
 
 /**
  * Find an active wireless interface (wlan0 for Linux, Wi-Fi for Windows/macOS).
