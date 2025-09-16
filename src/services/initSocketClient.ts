@@ -63,26 +63,101 @@ export default function initSocketClient(): Socket {
   });
 
   // ============== TEST AREA =============== //
-  deviceSocket.on(
-    `network:add-${getSystemState().sn}`,
-    (payload: { ssid: string; password: string }, responseToGateway) => {
-      networkUtil.addWifi(payload.ssid, payload.password)
-      .then(responseToGateway)
-      .catch(responseToGateway)
-
-    }
-  );
-
-  deviceSocket.on(`network:remove-${getSystemState().sn}`, (payload: {ssid: string}, responseToGateway) => {
-    networkUtil.removeWifi(payload.ssid)
-    .then(responseToGateway)
-    .catch(responseToGateway)
-  });
+deviceSocket.on(
+  `network:add-${getSystemState().sn}`,
+   async (payload: { ssid: string; password: string }, responseToGateway) => {
   
-  deviceSocket.on(`network:list-${getSystemState().sn}`, (responseToGateway) => {
-    networkUtil.listWifi()
-    .then(responseToGateway)
-    .catch(responseToGateway)
+    try {
+      if (!payload.ssid || !payload.password) {
+        return responseToGateway({
+          status: "failure",
+          message: "SSID and password are required",
+        });
+      }
+      const result = await networkUtil.addNetwork(payload.ssid, payload.password);
+
+      responseToGateway({
+        status: "successful",
+        message: result,
+      });
+    } catch (err: any) {
+      responseToGateway({
+        status: "failure",
+        message: err.message || "Unknown error while adding WiFi",
+      });
+    }
+  }
+);
+
+
+  deviceSocket.on(`network:remove-${getSystemState().sn}`, async (payload: {ssid: string},  responseToGateway) => {
+    try {
+      const result = await networkUtil.removeNetworkBySSID(payload.ssid);
+
+
+      if(result.includes("Deleted connection"))
+        responseToGateway({
+          status: "successful",
+          message: result,
+        });
+        else responseToGateway({
+          status: "failure",
+          message: result,
+        });
+    } catch (err: any) {
+      console.log(err)
+      responseToGateway({
+        status: "failure",
+        message: err.message || "Unknown error while removing WiFi",
+      });
+    }
+  });
+
+  deviceSocket.on(`network:saved-${getSystemState().sn}`, async (payload, responseToGateway) => {
+    try {
+      const result = await networkUtil.listSavedNetworks();
+      responseToGateway({
+        status: "successful",
+        message: result,
+      });
+    } catch (err: any) {
+      responseToGateway({
+        status: "failure",
+        message: err.message || "Unknown error while listing WiFi",
+      });
+    }
+  });
+
+
+  deviceSocket.on(`network:available-${getSystemState().sn}`, async (payload, responseToGateway) => {
+    try {
+      const result = await networkUtil.listAvailableNetworks();
+      responseToGateway({
+        status: "successful",
+        message: result,
+      });
+    } catch (err: any) {
+      responseToGateway({
+        status: "failure",
+        message: err.message || "Unknown error while listing networks",
+      });
+    }
+  });
+
+
+  deviceSocket.on(`network:current-${getSystemState().sn}`, async (payload, responseToGateway) => {
+    try {
+      const result = await networkUtil.getCurrentNetworkSsid();
+      responseToGateway({
+        status: "successful",
+        message: result,
+      });
+    } catch (err: any) {
+      responseToGateway({
+        status: "failure",
+        message: err.message || "Unknown error while getting current network",
+      });
+    }
   });
 
   deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => {});
