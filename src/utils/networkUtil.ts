@@ -11,7 +11,13 @@ export function addNetwork(ssid: string, password: string): Promise<string> {
   wifi-sec.key-mgmt wpa-psk wifi-sec.psk "${password}"`;
 
   return new Promise((resolve, reject) => {
-    const process = exec(cmd, (error, stdout, stderr) => {
+    let timeoutCleared = false;
+
+    const childProcess = exec(cmd, (error, stdout, stderr) => {
+      if (!timeoutCleared) {
+        clearTimeout(timeout);
+        timeoutCleared = true;
+      }
       if (error) {
         return reject(new Error(`Exec error: ${error.message}`));
       }
@@ -22,11 +28,10 @@ export function addNetwork(ssid: string, password: string): Promise<string> {
     });
 
     const timeout = setTimeout(() => {
-      process.kill();
+      timeoutCleared = true;
+      childProcess.kill();
       reject(new Error("Exec timeout: nmcli took too long"));
     }, 5000);
-
-    process.on("exit", () => clearTimeout(timeout));
   });
 }
 
@@ -58,8 +63,12 @@ export async function removeNetworkBySSID(ssid: string): Promise<string> {
         );
         return `Deleted connection "${conn.name}" for SSID "${ssid}": ${delOut.trim()}`;
       }
-    } catch {
-      return "No saved networks found";
+    } catch (error: any) {
+      // Only return "not found" for specific errors, rethrow others
+      if (error?.message?.includes("not found") || error?.message?.includes("No such")) {
+        continue; // Try next connection
+      }
+      throw new Error(`Failed to check connection "${conn.name}": ${error?.message || error}`);
     }
   }
 
@@ -128,7 +137,7 @@ export async function listSavedNetworks(): Promise<string[]> {
     throw new Error(`Failed to list saved networks: ${error.message}`);
   }
 }
-  
+
 export async function getCurrentNetworkSsid(): Promise<string | null> {
   try {
     const { stdout } = await execAsync(
