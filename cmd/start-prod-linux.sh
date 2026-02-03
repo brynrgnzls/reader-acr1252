@@ -134,4 +134,4 @@ EOF
 
 chmod +x "$LAUNCHER"
 
-echo "✅ Linux launcher created at
+echo "✅ Linux launcher created at: $LAUNCHER"
