@@ -3,6 +3,7 @@ import {
   getActiveWirelessInterface,
   getPublicIP,
   getSerialNumber,
+  getPrivateIPv4
 } from "../utils/systemInfoUtil.js";
 
 export interface SystemInfo {
@@ -32,8 +33,7 @@ export async function initSystemState() {
   systemInfo.sn = await getSerialNumber();
   systemInfo.wMacAddress = activeWireless?.mac ?? null;
   systemInfo.ethMacAddress = activeWired?.mac ?? null;
-  systemInfo.privateIpv4 =
-    activeWireless?.ipv4Addr ?? activeWired?.ipv4Addr ?? null;
+  systemInfo.privateIpv4 = getPrivateIPv4();
   systemInfo.publicIpv4 = await getPublicIP();
 }
 

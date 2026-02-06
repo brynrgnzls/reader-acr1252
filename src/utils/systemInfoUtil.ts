@@ -155,3 +155,15 @@ export function getActiveWiredInterface(): ActiveInterfaceInfo | null {
 
   return null;
 }
+
+export function getPrivateIPv4(): string | null {
+  const interfaces = os.networkInterfaces();
+  for (const interfaceName of Object.keys(interfaces)) {
+    for (const iface of interfaces[interfaceName] || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address; // Return the first non-internal IPv4
+      }
+    }
+  }
+  return null; // Fallback if none found
+}
