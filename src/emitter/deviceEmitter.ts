@@ -1,4 +1,4 @@
-import { EmitterError, NdefRecordInput } from "@/types/CardReader.js";
+import type { CardRead, EmitterError } from "@/types/CardReader.js";
 import { Socket } from "socket.io-client";
 
 /**
@@ -52,7 +52,7 @@ export function initDeviceEmitter(ioAux: Socket) {
  * @param {NdefRecordInput} data - The card data to emit.
  * @throws {Error} Throws if the emitter was not initialized.
  */
-export function readEmitter(data: NdefRecordInput) {
+export function readEmitter(data: CardRead) {
   if (!io) throw initError;
 
   io.emit(`${channel}:read`, data);
