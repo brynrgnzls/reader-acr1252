@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "pnpm install && pnpm aprove-builds --global",
+    "test:reader": "node --import tsx test/readerManager.test.ts",
     "start:dev": "pnpm exec tsx  watch src/index.ts",
     "build": "pnpm exec tsup",
     "start:prod": "pnpm node dist index.js"
@@ -24,7 +25,8 @@
     "axios": "^1.10.0",
     "dotenv": "^17.1.0",
     "pcsclite": "^1.0.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "yargs": "^18.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.10",
