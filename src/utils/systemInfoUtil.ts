@@ -8,6 +8,56 @@ interface ActiveInterfaceInfo {
   ipv4Addr: string;
 }
 
+const INVALID_SERIAL_VALUES = new Set([
+  "none",
+  "unknown",
+  "not specified",
+  "to be filled by o.e.m.",
+  "system serial number",
+  "default string",
+  "0000000000000000",
+]);
+
+function normalizeSerialValue(value: string | null): string | null {
+  if (!value) return null;
+
+  const sanitized = value.trim().replace(/\0/g, "");
+  if (!sanitized) return null;
+
+  if (INVALID_SERIAL_VALUES.has(sanitized.toLowerCase())) return null;
+  return sanitized;
+}
+
+function runCommand(command: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    exec(command, { timeout: 3000 }, (err, stdout) => {
+      if (err) {
+        resolve(null);
+        return;
+      }
+
+      resolve(normalizeSerialValue(stdout));
+    });
+  });
+}
+
+async function getLinuxSerialNumber(): Promise<string | null> {
+  const commands = [
+    "cat /sys/class/dmi/id/product_serial 2>/dev/null",
+    "cat /sys/class/dmi/id/board_serial 2>/dev/null",
+    "awk -F': ' '/^Serial/ {print $2; exit}' /proc/cpuinfo 2>/dev/null",
+    "cat /etc/machine-id 2>/dev/null",
+    "dmidecode -t system 2>/dev/null | awk -F': ' '/Serial Number/ {print $2; exit}'",
+  ];
+
+  for (const command of commands) {
+    const serial = await runCommand(command);
+    if (serial) return serial;
+  }
+
+  return null;
+}
+
 /**
  * Get all non-internal IPv4 addresses for every network interface.
  * Returns an array of objects: [{ interface, ip }]
@@ -31,58 +81,43 @@ export function getPublicIP(): Promise<string | null> {
 
 /**
  * Get the device's serial number.
- * Uses platform-specific commands:
- *  - Linux: Reads from /proc/cpuinfo (works for Raspberry Pi)
+ * Uses platform-specific commands and fallbacks.
+ *  - Linux: tries non-privileged files/commands first, then dmidecode without sudo
  *  - macOS: Uses system_profiler
  *  - Windows: Uses WMIC
  * Returns a Promise that resolves to the serial number as a string.
  */
-export function getSerialNumber(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const platform = os.platform();
-    let cmd: string | null = null;
+export async function getSerialNumber(): Promise<string | null> {
+  const envSerial = normalizeSerialValue(
+    process.env.DEVICE_SN || process.env.DEVICE_SERIAL || null
+  );
+  if (envSerial) return envSerial;
 
-    if (platform === "linux") {
-      // Extract only the serial number field
-      cmd = "sudo dmidecode -t system | grep Serial | awk '{print $3}'";
-    } else if (platform === "darwin") {
-      cmd =
-        "system_profiler SPHardwareDataType | awk '/Serial Number/ {print $4}'";
-    } else if (platform === "win32") {
-      cmd = "wmic bios get serialnumber";
-    }
+  const platform = os.platform();
 
-    if (!cmd) {
-      resolve(null);
-      return;
-    }
+  if (platform === "linux") {
+    return getLinuxSerialNumber();
+  }
 
-    exec(cmd, (err, stdout) => {
-      if (err) {
-        resolve(null);
-        return;
-      }
+  if (platform === "darwin") {
+    return runCommand(
+      "system_profiler SPHardwareDataType | awk -F': ' '/Serial Number/ {print $2; exit}'"
+    );
+  }
 
-      let output = stdout.trim();
+  if (platform === "win32") {
+    const output = await runCommand("wmic bios get serialnumber");
+    if (!output) return null;
 
-      if (!output) {
-        resolve(null);
-        return;
-      }
+    const serial = output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && line.toLowerCase() !== "serialnumber");
 
-      if (platform === "win32") {
-        // Windows: header + value
-        const lines = output
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-        resolve(lines[1] || null);
-      } else {
-        // macOS and Linux: already just the SN
-        resolve(output);
-      }
-    });
-  });
+    return normalizeSerialValue(serial || null);
+  }
+
+  return null;
 }
 
 
