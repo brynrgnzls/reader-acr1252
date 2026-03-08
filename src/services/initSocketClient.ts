@@ -3,6 +3,7 @@ import { getSystemState } from "./systemState.js";
 import { initDeviceEmitter } from "@/emitter/deviceEmitter.js";
 import "dotenv/config";
 import networkUtil from "@/utils/networkUtil.js";
+import type { WifiSecurity } from "@/utils/networkUtil.js";
 
 const gatewayUrl = process.env.GATEWAY_URL;
 
@@ -63,102 +64,130 @@ export default function initSocketClient(): Socket {
   });
 
   // ============== TEST AREA =============== //
-deviceSocket.on(
-  `network:add-${getSystemState().sn}`,
-   async (payload: { ssid: string; password: string }, responseToGateway) => {
-  
-    try {
-      if (!payload.ssid || !payload.password) {
-        return responseToGateway({
-          status: "failure",
-          message: "SSID and password are required",
-        });
-      }
-      const result = await networkUtil.addNetwork(payload.ssid, payload.password);
+  deviceSocket.on(
+    `network:add-${getSystemState().sn}`,
+    async (
+      payload: { ssid?: string; password?: string; security?: WifiSecurity },
+      responseToGateway,
+    ) => {
+      try {
+        const ssid = payload?.ssid?.trim();
+        const security = networkUtil.normalizeWifiSecurity(
+          payload?.security ?? "WPA",
+        );
 
-      responseToGateway({
-        status: "successful",
-        message: result,
-      });
-    } catch (err: any) {
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while adding WiFi",
-      });
-    }
-  }
-);
+        if (!ssid) {
+          return responseToGateway({
+            status: "failure",
+            message: "SSID is required",
+          });
+        }
 
+        if (security === "WPA" && !payload.password) {
+          return responseToGateway({
+            status: "failure",
+            message: "Password is required for WPA networks",
+          });
+        }
 
-  deviceSocket.on(`network:remove-${getSystemState().sn}`, async (payload: {ssid: string},  responseToGateway) => {
-    try {
-      const result = await networkUtil.removeNetworkBySSID(payload.ssid);
+        const result = await networkUtil.addNetwork(
+          ssid,
+          payload.password,
+          security,
+        );
 
-
-      if(result.includes("Deleted connection"))
         responseToGateway({
           status: "successful",
           message: result,
         });
-        else responseToGateway({
+      } catch (err: any) {
+        responseToGateway({
           status: "failure",
+          message: err.message || "Unknown error while adding WiFi",
+        });
+      }
+    },
+  );
+
+  deviceSocket.on(
+    `network:remove-${getSystemState().sn}`,
+    async (payload: { ssid: string }, responseToGateway) => {
+      try {
+        const result = await networkUtil.removeNetworkBySSID(payload.ssid);
+
+        if (result.includes("Deleted connection"))
+          responseToGateway({
+            status: "successful",
+            message: result,
+          });
+        else
+          responseToGateway({
+            status: "failure",
+            message: result,
+          });
+      } catch (err: any) {
+        console.log(err);
+        responseToGateway({
+          status: "failure",
+          message: err.message || "Unknown error while removing WiFi",
+        });
+      }
+    },
+  );
+
+  deviceSocket.on(
+    `network:saved-${getSystemState().sn}`,
+    async (payload, responseToGateway) => {
+      try {
+        const result = await networkUtil.listSavedNetworks();
+        responseToGateway({
+          status: "successful",
           message: result,
         });
-    } catch (err: any) {
-      console.log(err)
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while removing WiFi",
-      });
-    }
-  });
+      } catch (err: any) {
+        responseToGateway({
+          status: "failure",
+          message: err.message || "Unknown error while listing WiFi",
+        });
+      }
+    },
+  );
 
-  deviceSocket.on(`network:saved-${getSystemState().sn}`, async (payload, responseToGateway) => {
-    try {
-      const result = await networkUtil.listSavedNetworks();
-      responseToGateway({
-        status: "successful",
-        message: result,
-      });
-    } catch (err: any) {
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while listing WiFi",
-      });
-    }
-  });
+  deviceSocket.on(
+    `network:available-${getSystemState().sn}`,
+    async (payload, responseToGateway) => {
+      try {
+        const result = await networkUtil.listAvailableNetworks();
+        responseToGateway({
+          status: "successful",
+          message: result,
+        });
+      } catch (err: any) {
+        responseToGateway({
+          status: "failure",
+          message: err.message || "Unknown error while listing networks",
+        });
+      }
+    },
+  );
 
-
-  deviceSocket.on(`network:available-${getSystemState().sn}`, async (payload, responseToGateway) => {
-    try {
-      const result = await networkUtil.listAvailableNetworks();
-      responseToGateway({
-        status: "successful",
-        message: result,
-      });
-    } catch (err: any) {
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while listing networks",
-      });
-    }
-  });
-
-
-  deviceSocket.on(`network:current-${getSystemState().sn}`, async (payload, responseToGateway) => {
-    try {
-      const result = await networkUtil.getCurrentNetworkSsid();
-      responseToGateway({
-        status: "successful",
-        message: result,
-      });
-    } catch (err: any) {
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while getting current network",
-      });
-    }
-  });
+  deviceSocket.on(
+    `network:current-${getSystemState().sn}`,
+    async (payload, responseToGateway) => {
+      try {
+        const result = await networkUtil.getCurrentNetworkSsid();
+        responseToGateway({
+          status: "successful",
+          message: result,
+        });
+      } catch (err: any) {
+        responseToGateway({
+          status: "failure",
+          message: err.message || "Unknown error while getting current network",
+        });
+      }
+    },
+  );
 
   deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => {});
   deviceSocket.on(`reciever:remove-${getSystemState().sn}`, () => {});
