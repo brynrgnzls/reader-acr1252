@@ -63,47 +63,47 @@ export default function initSocketClient(): Socket {
   });
 
   // ============== TEST AREA =============== //
-deviceSocket.on(
-  `network:add-${getSystemState().sn}`,
-   async (payload: { ssid: string; password: string }, responseToGateway) => {
-  
-    try {
-      if (!payload.ssid || !payload.password) {
-        return responseToGateway({
-          status: "failure",
-          message: "SSID and password are required",
-        });
-      }
-      const result = await networkUtil.addNetwork(payload.ssid, payload.password);
+  deviceSocket.on(
+    `network:add-${getSystemState().sn}`,
+    async (payload: { ssid: string; password: string }, responseToGateway) => {
 
-      responseToGateway({
-        status: "successful",
-        message: result,
-      });
-    } catch (err: any) {
-      responseToGateway({
-        status: "failure",
-        message: err.message || "Unknown error while adding WiFi",
-      });
-    }
-  }
-);
+      try {
+        if (!payload.ssid || !payload.password) {
+          return responseToGateway({
+            status: "failure",
+            message: "SSID and password are required",
+          });
+        }
+        const result = await networkUtil.addNetwork(payload.ssid, payload.password);
 
-
-  deviceSocket.on(`network:remove-${getSystemState().sn}`, async (payload: {ssid: string},  responseToGateway) => {
-    try {
-      const result = await networkUtil.removeNetworkBySSID(payload.ssid);
-
-
-      if(result.includes("Deleted connection"))
         responseToGateway({
           status: "successful",
           message: result,
         });
-        else responseToGateway({
+      } catch (err: any) {
+        responseToGateway({
           status: "failure",
+          message: err.message || "Unknown error while adding WiFi",
+        });
+      }
+    }
+  );
+
+
+  deviceSocket.on(`network:remove-${getSystemState().sn}`, async (payload: { ssid: string }, responseToGateway) => {
+    try {
+      const result = await networkUtil.removeNetworkBySSID(payload.ssid);
+
+
+      if (result.includes("Deleted connection"))
+        responseToGateway({
+          status: "successful",
           message: result,
         });
+      else responseToGateway({
+        status: "failure",
+        message: result,
+      });
     } catch (err: any) {
       console.log(err)
       responseToGateway({
@@ -160,9 +160,9 @@ deviceSocket.on(
     }
   });
 
-  deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => {});
-  deviceSocket.on(`reciever:remove-${getSystemState().sn}`, () => {});
-  deviceSocket.on(`recever:list-${getSystemState().sn}`, () => {});
+  deviceSocket.on(`reciever:add-${getSystemState().sn}`, () => { });
+  deviceSocket.on(`reciever:remove-${getSystemState().sn}`, () => { });
+  deviceSocket.on(`recever:list-${getSystemState().sn}`, () => { });
   // ========================================= //
 
   return deviceSocket;
