@@ -1,7 +1,9 @@
 import { exec, execFile } from "child_process";
 import util from "util";
 
-const interfacename = "wlp0s20f3"; // adjust for Pi Zero
+const DEFAULT_WIFI_INTERFACE = "wlan0";
+const USABLE_WIFI_STATES = ["connected", "disconnected", "connecting"];
+const WIFI_ACTIVATION_TIMEOUT_MS = 45000;
 const execAsync = util.promisify(exec);
 
 export type WifiSecurity = "NONE" | "WPA";
@@ -64,7 +66,8 @@ function runNmcli(args: string[], timeoutMs = 5000): Promise<string> {
       if (timeout) clearTimeout(timeout);
 
       if (error) {
-        return reject(new Error(`Exec error: ${error.message}`));
+        const message = stderr.trim() || error.message;
+        return reject(new Error(`Exec error: ${message}`));
       }
 
       if (stderr) {
@@ -81,8 +84,64 @@ function runNmcli(args: string[], timeoutMs = 5000): Promise<string> {
   });
 }
 
+async function resolveWifiInterface(): Promise<string> {
+  try {
+    const output = await runNmcli([
+      "-t",
+      "-f",
+      "DEVICE,TYPE,STATE",
+      "device",
+      "status",
+    ]);
+
+    const wifiDevices = output
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .map((line) => {
+        const [device = "", type = "", state = ""] =
+          parseNmcliTerseLine(line);
+        return {
+          device: device.trim(),
+          type: type.trim(),
+          state: state.trim(),
+        };
+      })
+      .filter(
+        (device) =>
+          device.device && device.type.toLowerCase() === "wifi",
+      );
+
+    const preferredDevice = wifiDevices.find((device) => {
+      const state = device.state.toLowerCase();
+      return USABLE_WIFI_STATES.some((usableState) =>
+        state.startsWith(usableState),
+      );
+    });
+
+    return (
+      preferredDevice?.device ||
+      wifiDevices[0]?.device ||
+      DEFAULT_WIFI_INTERFACE
+    );
+  } catch {
+    return DEFAULT_WIFI_INTERFACE;
+  }
+}
+
+function getConnectionSelector(
+  connectionUuid: string | null,
+  ssid: string,
+): string[] {
+  return connectionUuid ? ["uuid", connectionUuid] : ["id", ssid];
+}
+
+function parseConnectionUuid(output: string): string | null {
+  return output.match(/\(([0-9a-fA-F-]{36})\)/)?.[1] ?? null;
+}
+
 // ----------------- ADD WIFI -----------------
-export function addNetwork(
+export async function addNetwork(
   ssid: string,
   password?: string,
   security: WifiSecurity = "WPA",
@@ -91,22 +150,27 @@ export function addNetwork(
   const networkSecurity = normalizeWifiSecurity(security);
 
   if (!networkSsid) {
-    return Promise.reject(new Error("SSID is required"));
+    throw new Error("SSID is required");
   }
 
   if (networkSecurity === "WPA" && (!password || password.length === 0)) {
-    return Promise.reject(new Error("Password is required for WPA networks"));
+    throw new Error("Password is required for WPA networks");
   }
 
+  const wifiInterface = await resolveWifiInterface();
   const args = [
     "connection",
     "add",
     "type",
     "wifi",
     "ifname",
-    interfacename,
+    wifiInterface,
+    "con-name",
+    networkSsid,
     "ssid",
     networkSsid,
+    "connection.autoconnect",
+    "yes",
   ];
 
   if (networkSecurity === "WPA") {
@@ -118,7 +182,38 @@ export function addNetwork(
     );
   }
 
-  return runNmcli(args);
+  const addResult = await runNmcli(args);
+  const connectionUuid = parseConnectionUuid(addResult);
+  const connectionSelector = getConnectionSelector(
+    connectionUuid,
+    networkSsid,
+  );
+
+  try {
+    const activationResult = await runNmcli(
+      [
+        "connection",
+        "up",
+        ...connectionSelector,
+        "ifname",
+        wifiInterface,
+      ],
+      WIFI_ACTIVATION_TIMEOUT_MS,
+    );
+
+    return `${addResult}\n${activationResult}`;
+  } catch (error) {
+    try {
+      await runNmcli(["connection", "delete", ...connectionSelector], 10000);
+    } catch (cleanupError) {
+      console.warn(
+        "Failed to clean up WiFi connection after activation error:",
+        cleanupError,
+      );
+    }
+
+    throw error;
+  }
 }
 
 // ----------------- REMOVE WIFI -----------------
