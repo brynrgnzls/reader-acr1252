@@ -3,7 +3,7 @@ import util from "util";
 
 const DEFAULT_WIFI_INTERFACE = "wlan0";
 const USABLE_WIFI_STATES = ["connected", "disconnected", "connecting"];
-const WIFI_ACTIVATION_TIMEOUT_MS = 45000;
+const WIFI_SCAN_TIMEOUT_MS = 20000;
 const execAsync = util.promisify(exec);
 
 export type WifiSecurity = "NONE" | "WPA";
@@ -129,17 +129,6 @@ async function resolveWifiInterface(): Promise<string> {
   }
 }
 
-function getConnectionSelector(
-  connectionUuid: string | null,
-  ssid: string,
-): string[] {
-  return connectionUuid ? ["uuid", connectionUuid] : ["id", ssid];
-}
-
-function parseConnectionUuid(output: string): string | null {
-  return output.match(/\(([0-9a-fA-F-]{36})\)/)?.[1] ?? null;
-}
-
 // ----------------- ADD WIFI -----------------
 export async function addNetwork(
   ssid: string,
@@ -182,38 +171,7 @@ export async function addNetwork(
     );
   }
 
-  const addResult = await runNmcli(args);
-  const connectionUuid = parseConnectionUuid(addResult);
-  const connectionSelector = getConnectionSelector(
-    connectionUuid,
-    networkSsid,
-  );
-
-  try {
-    const activationResult = await runNmcli(
-      [
-        "connection",
-        "up",
-        ...connectionSelector,
-        "ifname",
-        wifiInterface,
-      ],
-      WIFI_ACTIVATION_TIMEOUT_MS,
-    );
-
-    return `${addResult}\n${activationResult}`;
-  } catch (error) {
-    try {
-      await runNmcli(["connection", "delete", ...connectionSelector], 10000);
-    } catch (cleanupError) {
-      console.warn(
-        "Failed to clean up WiFi connection after activation error:",
-        cleanupError,
-      );
-    }
-
-    throw error;
-  }
+  return runNmcli(args);
 }
 
 // ----------------- REMOVE WIFI -----------------
@@ -264,43 +222,48 @@ export async function removeNetworkBySSID(ssid: string): Promise<string> {
 }
 
 // ----------------- LIST AVAILABLE NETWORK -----------------
-export function listAvailableNetworks(): Promise<AvailableNetwork[]> {
-  const cmd = `nmcli -t -f SSID,SECURITY device wifi list`;
+export async function listAvailableNetworks(): Promise<AvailableNetwork[]> {
+  const stdout = await runNmcli(
+    [
+      "-t",
+      "-f",
+      "SSID,SECURITY",
+      "device",
+      "wifi",
+      "list",
+      "--rescan",
+      "yes",
+    ],
+    WIFI_SCAN_TIMEOUT_MS,
+  );
 
-  return new Promise((resolve, reject) => {
-    exec(cmd, (error, stdout, stderr) => {
-      if (error) return reject(new Error(`Exec error: ${error.message}`));
-      if (stderr) console.warn("Stderr:", stderr);
+  const networksBySsid = stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .reduce<Map<string, AvailableNetwork>>((networks, line) => {
+      const [ssid, rawSecurity = ""] = parseNmcliTerseLine(line);
+      const networkSsid = ssid.trim();
 
-      const networksBySsid = stdout
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        .reduce<Map<string, AvailableNetwork>>((networks, line) => {
-          const [ssid, rawSecurity = ""] = parseNmcliTerseLine(line);
-          const networkSsid = ssid.trim();
+      if (!networkSsid) {
+        return networks;
+      }
 
-          if (!networkSsid) {
-            return networks;
-          }
+      const security = normalizeWifiSecurity(rawSecurity);
+      const existingNetwork = networks.get(networkSsid);
 
-          const security = normalizeWifiSecurity(rawSecurity);
-          const existingNetwork = networks.get(networkSsid);
+      if (!existingNetwork || existingNetwork.security === "NONE") {
+        networks.set(networkSsid, {
+          ssid: networkSsid,
+          security,
+          requiresPassword: security !== "NONE",
+        });
+      }
 
-          if (!existingNetwork || existingNetwork.security === "NONE") {
-            networks.set(networkSsid, {
-              ssid: networkSsid,
-              security,
-              requiresPassword: security !== "NONE",
-            });
-          }
+      return networks;
+    }, new Map());
 
-          return networks;
-        }, new Map());
-
-      resolve([...networksBySsid.values()]);
-    });
-  });
+  return [...networksBySsid.values()];
 }
 
 export async function listSavedNetworks(): Promise<string[]> {
